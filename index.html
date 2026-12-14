@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>垂直農場光照 Vertical Farm Lighting</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Noto Sans TC",sans-serif;background:#0b1710;color:#eaf5ec;line-height:1.55}
+header{padding:22px 16px 8px;max-width:1080px;margin:auto}h1{margin:0;font-size:clamp(24px,5vw,40px)}h1 span{display:block;font-size:.48em;color:#9fd8a8;letter-spacing:.08em}
+.sub{color:#b9d6be;max-width:760px}.badge{display:inline-block;background:#1d3a24;border:1px solid #3f7a4c;border-radius:999px;padding:2px 10px;font-size:13px;color:#c8f0cd}
+main{max-width:1080px;margin:auto;padding:12px 16px 28px;display:grid;gap:14px}
+@media(min-width:860px){main{grid-template-columns:360px 1fr}.wide{grid-column:1/-1}}
+.card{background:#122419;border:1px solid #264a30;border-radius:16px;padding:16px;box-shadow:0 8px 28px rgba(0,0,0,.25)}
+h2{margin:0 0 10px;font-size:18px;color:#c8f0cd}label{display:block;font-size:14px;margin:12px 0 2px;color:#d8ecd9}
+label output{float:right;font-weight:700;color:#ffe58a}input[type=range]{width:100%;accent-color:#57c96b;height:28px}
+select,button{font:inherit;border-radius:10px;border:1px solid #3f7a4c;background:#1d3a24;color:#eaf5ec;padding:9px 12px}
+button{cursor:pointer;font-weight:700}button:hover{background:#285233}.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:10px}
+.kpi{background:#0e1e13;border:1px solid #264a30;border-radius:12px;padding:10px}.kpi b{display:block;font-size:21px;color:#ffe58a}.kpi span{font-size:12.5px;color:#a9c8ae}
+canvas{width:100%;height:auto;background:#0a160d;border-radius:12px;border:1px solid #264a30}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:7px 6px;border-bottom:1px solid #264a30;text-align:right}th:first-child,td:first-child{text-align:left}
+.note{font-size:13.5px;color:#b9d6be}.warn{color:#ffd98a}footer{max-width:1080px;margin:auto;padding:0 16px 30px;color:#93b198;font-size:13px}
+.formula{background:#0e1e13;border-radius:10px;padding:10px 12px;font-family:ui-monospace,monospace;font-size:13.5px;overflow-x:auto;white-space:nowrap}
+</style></head><body>
+<header><span class="badge">教學示意模型 · 示意</span>
+<h1>垂直農場光照<span>VERTICAL FARM LIGHTING</span></h1>
+<p class="sub">用 Beer–Lambert 冠層截光、LED 光譜與 DLI（每日光積分）驅動光合作用–生長模型，再把光週期對上電費，找出利潤最佳的照光時數。調整左側參數，右側即時重算。</p></header>
+<main>
+<section class="card" aria-label="控制面板"><h2>🌱 作物與 LED 設定</h2>
+<label>作物預設 <output id="oCrop"></output></label>
+<select id="crop" style="width:100%"><option value="lettuce">萵苣 Lettuce</option><option value="basil">羅勒 Basil</option><option value="strawberry">草莓 Strawberry</option><option value="tomato">番茄苗 Tomato seedling</option></select>
+<label>PPFD 光子通量密度 <output id="oPpfd"></output></label><input id="ppfd" type="range" min="50" max="600" step="5" value="220">
+<label>光週期 <output id="oHours"></output></label><input id="hours" type="range" min="6" max="24" step="0.5" value="16">
+<label>葉面積指數 LAI <output id="oLai"></output></label><input id="lai" type="range" min="0.2" max="6" step="0.1" value="2.8">
+<label>消光係數 k <output id="oK"></output></label><input id="k" type="range" min="0.3" max="1.1" step="0.05" value="0.7">
+<label>紅光比例 R <output id="oRed"></output></label><input id="red" type="range" min="0" max="100" step="1" value="75">
+<label>藍光比例 B <output id="oBlue"></output></label><input id="blue" type="range" min="0" max="60" step="1" value="20">
+<label>遠紅光比例 FR <output id="oFar"></output></label><input id="far" type="range" min="0" max="30" step="1" value="5">
+<label>LED 光效 <output id="oEff"></output></label><input id="eff" type="range" min="1.2" max="4" step="0.1" value="2.7">
+<label>CO₂ 濃度 <output id="oCo2"></output></label><input id="co2" type="range" min="400" max="1400" step="50" value="900">
+<label>溫度 <output id="oTemp"></output></label><input id="temp" type="range" min="14" max="34" step="0.5" value="22">
+<label>電價 <output id="oPrice"></output></label><input id="price" type="range" min="1" max="12" step="0.1" value="4.5">
+<label>作物售價 <output id="oCropPrice"></output></label><input id="cropPrice" type="range" min="50" max="1200" step="10" value="350">
+<label>栽培面積 <output id="oArea"></output></label><input id="area" type="range" min="1" max="500" step="1" value="50">
+<div class="row"><button id="optimizeBtn" type="button">⚡ 最佳化光週期</button><button id="resetBtn" type="button">重設</button></div>
+<p class="note" id="optMsg" role="status"></p></section>
+
+<div style="display:grid;gap:14px;align-content:start">
+<section class="card"><h2>📊 今日結果（示意）</h2><div class="kpis" id="kpis"></div>
+<p class="note" id="verdict"></p></section>
+<section class="card"><h2>🌿 冠層截光剖面（Beer–Lambert）</h2>
+<canvas id="canopy" width="720" height="300" aria-label="冠層光衰減圖"></canvas>
+<p class="formula">I(L) = I₀ · e<sup>−kL</sup>　·　截光率 = 1 − e<sup>−k·LAI</sup>　·　DLI = PPFD × 時數 × 0.0036 mol·m⁻²·d⁻¹</p>
+<p class="note">橫軸為累積葉面積深度 L，曲線為該深度仍剩的光比例。下層葉拿到太少光時，增加 LAI 的邊際收益快速遞減。</p></section>
+<section class="card"><h2>💡 光週期 × 利潤曲線</h2>
+<canvas id="profit" width="720" height="300" aria-label="光週期利潤曲線"></canvas>
+<p class="note">固定 PPFD 掃描 6–24 小時：生長隨 DLI 飽和、電費隨時數線性上升，兩者交會處即最佳光週期（黃點）。白點為目前設定。</p></section>
+<section class="card"><h2>🧾 明細</h2><table><thead><tr><th>項目</th><th>數值</th><th>說明</th></tr></thead><tbody id="detail"></tbody></table></section>
+</div>
+
+<section class="card wide"><h2>模型說明</h2>
+<p class="note">光合作用以直角雙曲線（rectangular hyperbola）描述：A = A<sub>max</sub>·α·PPFD / (A<sub>max</sub> + α·PPFD) − R<sub>d</sub>，A<sub>max</sub> 隨 CO₂ 與溫度修正。每日乾重增量由截光 PAR × 光利用效率（RUE）× 光譜效率換算，鮮重以乾物質率回推；LED 功率 = PPFD ÷ 光效。光譜效率把紅光（光合主力）、藍光（形態與氣孔）與遠紅光（遮蔭訊號，過量扣分）加權。<span class="warn">所有係數為教學示意值，不代表任何特定品種或燈具的實測表現。</span></p></section>
+</main>
+<footer>非營利教育用途，教學示意模型。本站計算為簡化示意，不構成栽培、投資或採購建議；實際種植請依品種試驗與現場量測調整。</footer>
+<script>
+(function(){
+"use strict";
+var CROPS={
+ lettuce:{name:"萵苣",amax:18,alpha:0.055,rd:0.8,rue:0.62,dryMatter:0.05,topt:21,dliTarget:14},
+ basil:{name:"羅勒",amax:22,alpha:0.06,rd:1.0,rue:0.58,dryMatter:0.09,topt:25,dliTarget:18},
+ strawberry:{name:"草莓",amax:24,alpha:0.058,rd:1.1,rue:0.55,dryMatter:0.10,topt:22,dliTarget:20},
+ tomato:{name:"番茄苗",amax:28,alpha:0.065,rd:1.3,rue:0.66,dryMatter:0.08,topt:24,dliTarget:22}
+};
+var DEFAULTS={crop:"lettuce",ppfd:220,hours:16,lai:2.8,k:0.7,red:75,blue:20,far:5,eff:2.7,co2:900,temp:22,price:4.5,cropPrice:350,area:50};
+var state=Object.assign({},DEFAULTS);
+function clamp(v,a,b){return Math.min(b,Math.max(a,v));}
+function dli(ppfd,hours){return ppfd*hours*0.0036;}
+function transmitted(lai,k){return Math.exp(-(k==null?0.7:k)*lai);}
+function lightInterception(lai,k){return 1-transmitted(lai,k);}
+function canopyProfile(ppfd,lai,k,layers){
+ layers=layers||8;var out=[];
+ for(var i=0;i<=layers;i++){var L=lai*i/layers;out.push({depth:L,fraction:transmitted(L,k),ppfd:ppfd*transmitted(L,k)});}
+ return out;
+}
+function spectrumEfficiency(red,blue,far){
+ var tot=Math.max(1,red+blue+far),r=red/tot,b=blue/tot,f=far/tot;
+ // red drives photosynthesis, blue helps morphology (optimum ~15-25%), excess far-red = shade signal penalty
+ var blueScore=1-Math.abs(b-0.20)*0.9;
+ var farPenalty=Math.max(0,f-0.08)*1.4;
+ return clamp(0.72*r+0.28*blueScore+0.10*Math.min(f,0.08)/0.08-farPenalty,0.35,1.05);
+}
+function tempFactor(temp,topt){var d=(temp-topt)/9;return clamp(Math.exp(-d*d),0.15,1);}
+function co2Factor(co2){return clamp(0.72+0.38*Math.log(co2/400)/Math.log(1400/400),0.6,1.15);}
+function photosynthesis(ppfd,crop,co2,temp){
+ var c=CROPS[crop]||CROPS.lettuce;
+ var amax=c.amax*co2Factor(co2==null?900:co2)*tempFactor(temp==null?c.topt:temp,c.topt);
+ return amax*c.alpha*ppfd/(amax+c.alpha*ppfd)-c.rd; // umol CO2 m-2 s-1 (leaf level, schematic)
+}
+function evaluate(s){
+ s=Object.assign({},state,s||{});
+ var c=CROPS[s.crop]||CROPS.lettuce;
+ var D=dli(s.ppfd,s.hours),inter=lightInterception(s.lai,s.k);
+ var spec=spectrumEfficiency(s.red,s.blue,s.far);
+ var tf=tempFactor(s.temp,c.topt),cf=co2Factor(s.co2);
+ // saturation in DLI: diminishing returns beyond crop target
+ var dliResp=1-Math.exp(-D/(c.dliTarget*0.85));
+ var interceptedMol=D*inter;
+ var dryGain=c.rue*interceptedMol*spec*tf*cf*dliResp/(1-Math.exp(-1/0.85))*0.85; // g dry m-2 d-1, scaled
+ // keep monotonic & bounded; respiration during dark hours
+ var darkResp=c.rd*0.045*(24-s.hours);
+ dryGain=Math.max(0,dryGain-darkResp*0.12);
+ var freshGain=dryGain/c.dryMatter; // g fresh m-2 d-1
+ var powerW=s.ppfd/s.eff; // W/m2
+ var kwhPerM2=powerW*s.hours/1000;
+ var elecCost=kwhPerM2*s.price;
+ var revenue=freshGain/1000*s.cropPrice;
+ var profitPerM2=revenue-elecCost;
+ return {dli:D,interception:inter,transmitted:transmitted(s.lai,s.k),spectrum:spec,tempFactor:tf,co2Factor:cf,
+  photosynthesis:photosynthesis(s.ppfd,s.crop,s.co2,s.temp),dryGain:dryGain,freshGain:freshGain,
+  powerW:powerW,kwhPerM2:kwhPerM2,elecCost:elecCost,revenue:revenue,profitPerM2:profitPerM2,
+  profitTotal:profitPerM2*s.area,kwhTotal:kwhPerM2*s.area,freshTotalKg:freshGain*s.area/1000,
+  costPerKg:freshGain>0?elecCost/(freshGain/1000):Infinity,dliTarget:c.dliTarget};
+}
+function optimizePhotoperiod(s){
+ s=Object.assign({},state,s||{});
+ var best=null,curve=[];
+ for(var h=6;h<=24.001;h+=0.5){
+   var r=evaluate(Object.assign({},s,{hours:h}));
+   var pt={hours:Math.round(h*10)/10,profitPerM2:r.profitPerM2,dli:r.dli,freshGain:r.freshGain,elecCost:r.elecCost,revenue:r.revenue};
+   curve.push(pt); if(!best||pt.profitPerM2>best.profitPerM2)best=pt;
+ }
+ return {bestHours:best.hours,bestProfitPerM2:best.profitPerM2,best:best,curve:curve};
+}
+function optimizePPFD(s){ // joint scan hours x ppfd at fixed spectrum
+ s=Object.assign({},state,s||{});var best=null;
+ for(var h=8;h<=24;h+=1)for(var p=80;p<=560;p+=20){
+   var r=evaluate(Object.assign({},s,{hours:h,ppfd:p}));
+   if(!best||r.profitPerM2>best.profitPerM2)best={hours:h,ppfd:p,profitPerM2:r.profitPerM2,dli:r.dli};
+ }
+ return best;
+}
+// ---------- UI ----------
+function $(id){return document.getElementById(id);}
+var fields=["ppfd","hours","lai","k","red","blue","far","eff","co2","temp","price","cropPrice","area"];
+function fmt(n,d){return Number(n).toLocaleString("zh-Hant",{minimumFractionDigits:d||0,maximumFractionDigits:d||0});}
+function ctxOf(id){try{var c=$(id);return c&&c.getContext?c.getContext("2d"):null;}catch(e){return null;}}
+function drawCanopy(){
+ var ctx=ctxOf("canopy");if(!ctx)return;var W=720,H=300,pad=44;
+ ctx.clearRect(0,0,W,H);ctx.strokeStyle="#33573c";ctx.fillStyle="#a9c8ae";ctx.font="13px system-ui";
+ for(var g=0;g<=4;g++){var y=pad+(H-2*pad)*g/4;ctx.beginPath();ctx.moveTo(pad,y);ctx.lineTo(W-16,y);ctx.stroke();ctx.fillText((100-g*25)+"%",8,y+4);}
+ ctx.beginPath();ctx.strokeStyle="#57c96b";ctx.lineWidth=3;
+ for(var i=0;i<=60;i++){var L=state.lai*i/60,x=pad+(W-pad-16)*i/60,y2=pad+(H-2*pad)*(1-transmitted(L,state.k));i?ctx.lineTo(x,y2):ctx.moveTo(x,y2);}
+ ctx.stroke();ctx.lineWidth=1;ctx.fillStyle="#eaf5ec";
+ ctx.fillText("冠層頂 L=0",pad,H-14);ctx.fillText("冠層底 LAI="+state.lai.toFixed(1),W-150,H-14);
+ ctx.fillStyle="#ffe58a";ctx.beginPath();ctx.arc(W-16,pad+(H-2*pad)*(1-transmitted(state.lai,state.k)),5,0,7);ctx.fill();
+ ctx.fillText("截光 "+(lightInterception(state.lai,state.k)*100).toFixed(0)+"%",W-120,pad+14);
+}
+function drawProfit(){
+ var ctx=ctxOf("profit");if(!ctx)return;var W=720,H=300,pad=48;
+ var opt=optimizePhotoperiod(state),curve=opt.curve;
+ var vals=curve.map(function(p){return p.profitPerM2;});
+ var mn=Math.min.apply(null,vals.concat([0])),mx=Math.max.apply(null,vals);
+ if(mx-mn<1e-6){mx=mn+1;}
+ ctx.clearRect(0,0,W,H);ctx.font="13px system-ui";
+ function X(h){return pad+(W-pad-16)*(h-6)/18;}
+ function Y(v){return pad+(H-2*pad)*(1-(v-mn)/(mx-mn));}
+ ctx.strokeStyle="#33573c";ctx.beginPath();ctx.moveTo(pad,Y(0));ctx.lineTo(W-16,Y(0));ctx.stroke();
+ ctx.fillStyle="#a9c8ae";ctx.fillText("利潤 NT$/m²/日",pad,22);ctx.fillText("6h",pad,H-14);ctx.fillText("24h",W-44,H-14);
+ ctx.beginPath();ctx.strokeStyle="#57c96b";ctx.lineWidth=3;
+ curve.forEach(function(p,i){i?ctx.lineTo(X(p.hours),Y(p.profitPerM2)):ctx.moveTo(X(p.hours),Y(p.profitPerM2));});
+ ctx.stroke();ctx.lineWidth=1;
+ ctx.fillStyle="#ffe58a";ctx.beginPath();ctx.arc(X(opt.bestHours),Y(opt.bestProfitPerM2),6,0,7);ctx.fill();
+ ctx.fillText("最佳 "+opt.bestHours+"h",clamp(X(opt.bestHours)-24,pad,W-90),Y(opt.bestProfitPerM2)-12);
+ var cur=evaluate(state);ctx.fillStyle="#fff";ctx.beginPath();ctx.arc(X(state.hours),Y(cur.profitPerM2),5,0,7);ctx.fill();
+}
+function render(){
+ var r=evaluate(state),c=CROPS[state.crop];
+ $("oCrop").textContent=c.name;$("oPpfd").textContent=state.ppfd+" µmol·m⁻²·s⁻¹";
+ $("oHours").textContent=state.hours+" h";$("oLai").textContent=state.lai.toFixed(1);$("oK").textContent=state.k.toFixed(2);
+ $("oRed").textContent=state.red+"%";$("oBlue").textContent=state.blue+"%";$("oFar").textContent=state.far+"%";
+ $("oEff").textContent=state.eff.toFixed(1)+" µmol/J";$("oCo2").textContent=state.co2+" ppm";$("oTemp").textContent=state.temp+"°C";
+ $("oPrice").textContent="NT$"+state.price.toFixed(1)+"/kWh";$("oCropPrice").textContent="NT$"+state.cropPrice+"/kg";$("oArea").textContent=state.area+" m²";
+ var kpis=[[r.dli.toFixed(1),"DLI mol·m⁻²·d⁻¹（目標約 "+r.dliTarget+"）"],[(r.interception*100).toFixed(0)+"%","冠層截光率"],
+  [fmt(r.freshGain),"鮮重增量 g·m⁻²·d⁻¹"],[fmt(r.powerW),"LED 功率 W/m²"],
+  ["NT$"+fmt(r.elecCost,1),"電費 /m²/日"],["NT$"+fmt(r.profitPerM2,1),"利潤 /m²/日"],
+  ["NT$"+fmt(r.profitTotal),"全場利潤 /日"],[isFinite(r.costPerKg)?"NT$"+fmt(r.costPerKg):"—","每公斤鮮重電費"]];
+ $("kpis").innerHTML=kpis.map(function(x){return '<div class="kpi"><b>'+x[0]+"</b><span>"+x[1]+"</span></div>";}).join("");
+ var opt=optimizePhotoperiod(state);
+ $("verdict").textContent=r.dli<r.dliTarget*0.7?"DLI 明顯低於此作物示意目標，生長受光限制；可提高 PPFD 或延長光週期。":
+  r.dli>r.dliTarget*1.6?"DLI 遠高於示意目標，額外光子多半變成電費與熱；試試最佳化光週期。":
+  "DLI 落在示意目標附近。固定目前 PPFD 時，利潤最佳光週期約 "+opt.bestHours+" 小時（目前 "+state.hours+" 小時）。";
+ var rows=[["DLI",r.dli.toFixed(2)+" mol·m⁻²·d⁻¹","PPFD × 時數 × 0.0036"],
+  ["穿透至冠層底",(r.transmitted*100).toFixed(1)+"%","e^(−k·LAI)"],
+  ["光譜效率係數",r.spectrum.toFixed(3),"R/B/FR 加權（示意）"],
+  ["葉片光合作用 A",r.photosynthesis.toFixed(1)+" µmol CO₂·m⁻²·s⁻¹","直角雙曲線"],
+  ["乾重增量",r.dryGain.toFixed(2)+" g·m⁻²·d⁻¹","RUE × 截光 PAR"],
+  ["全場鮮重產量",r.freshTotalKg.toFixed(1)+" kg/日",state.area+" m²"],
+  ["全場用電",r.kwhTotal.toFixed(1)+" kWh/日","功率 × 時數"],
+  ["全場電費","NT$"+fmt(r.elecCost*state.area)+"/日","用電 × 電價"],
+  ["最佳光週期（固定 PPFD）",opt.bestHours+" h","利潤 NT$"+fmt(opt.bestProfitPerM2,1)+"/m²/日"]];
+ $("detail").innerHTML=rows.map(function(x){return "<tr><td>"+x[0]+"</td><td>"+x[1]+"</td><td>"+x[2]+"</td></tr>";}).join("");
+ drawCanopy();drawProfit();
+}
+function syncInputs(){$("crop").value=state.crop;fields.forEach(function(f){$(f).value=state[f];});}
+fields.forEach(function(f){$(f).addEventListener("input",function(e){state[f]=parseFloat(e.target.value);render();});});
+$("crop").addEventListener("change",function(e){state.crop=e.target.value;render();});
+$("optimizeBtn").addEventListener("click",function(){
+ var opt=optimizePhotoperiod(state);state.hours=opt.bestHours;syncInputs();render();
+ $("optMsg").textContent="已套用最佳光週期 "+opt.bestHours+" 小時（DLI "+opt.best.dli.toFixed(1)+"，示意利潤 NT$"+fmt(opt.bestProfitPerM2,1)+"/m²/日）。";
+});
+$("resetBtn").addEventListener("click",function(){Object.assign(state,DEFAULTS);syncInputs();render();$("optMsg").textContent="";});
+syncInputs();render();
+window.__app={state:state,CROPS:CROPS,dli:dli,transmitted:transmitted,lightInterception:lightInterception,
+ canopyProfile:canopyProfile,spectrumEfficiency:spectrumEfficiency,tempFactor:tempFactor,co2Factor:co2Factor,
+ photosynthesis:photosynthesis,evaluate:evaluate,optimizePhotoperiod:optimizePhotoperiod,optimizePPFD:optimizePPFD,
+ getState:function(){return state;},render:render};
+})();
+</script></body></html>
